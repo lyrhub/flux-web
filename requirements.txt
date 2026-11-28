@@ -1,0 +1,13 @@
+# 先单独装 torch（CPU 版），再装其余依赖：
+#   pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+#   pip install -r requirements.txt
+torch==2.15.0
+diffusers==0.43.0
+transformers==5.5.4
+accelerate==1.16.0
+safetensors==0.8.0
+sentencepiece==0.2.3
+protobuf==7.36.2
+numpy==2.4.6
+pillow==13.0.0
+Flask==3.1.3

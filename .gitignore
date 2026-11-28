@@ -1,0 +1,19 @@
+# 运行期产物
+outputs/
+*.db
+logs/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 模型权重（体积大，不进仓库）
+models/
+*.safetensors
+*.ckpt
+*.bin
+
+# 本地配置与凭证
+.env
+*.pem
+*.json.tmp
