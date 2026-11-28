@@ -24,7 +24,7 @@
 ## 快速开始
 
 ```bash
-git clone <你的仓库地址> flux-web-oss && cd flux-web-oss
+git clone https://github.com/lyrhub/flux-web.git && cd flux-web
 
 # 1) 环境（Python 3.10+，建议独立 venv）
 python3 -m venv .venv && source .venv/bin/activate
