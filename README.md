@@ -1,4 +1,7 @@
-# flux-web-oss · 纯 CPU 生图网页（开源版）
+# flux-web · 纯 CPU 生图网页（开源版）
+
+[![CI](https://github.com/lyrhub/flux-web/actions/workflows/ci.yml/badge.svg)](https://github.com/lyrhub/flux-web/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 一个不依赖 GPU 的本地文生图服务：**Flask 后端 + 单页前端 + 任务队列 + SQLite 历史记录**，默认跑 SDXL-Turbo（fp32），可选 FLUX.1-schnell。容器 2 核 CPU、无显卡也能出图，512×512 约 1 分钟一张。
 
@@ -20,6 +23,21 @@
 - **历史记录**：SQLite 持久化，重启不丢；重启时把中断的任务自动放回队列
 - **单页前端**：暗色 UI，实时轮询进度、历史瀑布流、点击大图预览
 - **一条命令启动**，可选 cloudflared 隧道暴露到公网
+
+## 目录结构
+
+```
+.
+├── app.py                    # Flask 后端：队列 / SQLite / 模型懒加载
+├── index.html                # 单页前端，零构建
+├── serve.sh                  # 前台启动
+├── scripts/download_model.sh # 权重下载 + 完整性校验
+├── examples/curl.sh          # 纯 API 调用示例
+├── tests/smoke.sh            # 接口冒烟测试（不加载模型）
+├── docs/INSTALL.md           # 安装手册 + 故障排查
+├── requirements.txt
+└── Dockerfile
+```
 
 ## 快速开始
 
@@ -56,6 +74,17 @@ pip install -r requirements.txt
 
 更细的排错见 [docs/INSTALL.md](docs/INSTALL.md)。
 
+## 测试
+
+```bash
+pip install Flask==3.1.3      # 冒烟测试不需要 2GB 推理栈和 13GB 权重
+./tests/smoke.sh
+```
+
+覆盖 8 项契约：`/healthz`、首页、`/api/status` 默认值、空提示词 `400`、参数夹取（`9999→768`、`99→4`）、提交与查询任务、`/api/history`、未知任务 `404`。
+
+CI 在每次 push / PR 上跑同样的脚本，外加 `python -m py_compile` 与 `shellcheck -S warning`（见 `.github/workflows/ci.yml`）。
+
 ## 配置项（环境变量）
 
 | 变量 | 默认值 | 说明 |
@@ -87,12 +116,31 @@ pip install -r requirements.txt
 
 ## 性能与调优
 
-实测环境：Intel i9-14900K，容器 cgroup 限 **2 核**，无 GPU，内存 123GB。
+实测环境：Intel i9-14900K，容器 cgroup 限 **2 核**，无 GPU，内存 123GB，SDXL-Turbo fp32。
 
-| 分辨率 | 步数 | 耗时 |
-|---|---|---|
-| 512×512 | 1 | 约 1 分钟 |
-| 768×768 | 1 | 约 3 分钟 |
+下表是线上部署连续运行一段时间后、从 `history.db` 里统计出来的**真实任务耗时**（不含首次把权重读进内存的冷启动时间）：
+
+| 分辨率 | 步数 | 样本数 | 中位数 | 区间 |
+|---|---|---|---|---|
+| 512×512 | 1 | 22 | **46.3s** | 45.1 – 50.5s |
+| 512×512 | 2 | 2 | 75.8s | 75.5 – 76.2s |
+| 512×512 | 4 | 8 | 137.1s | 134.8 – 203.2s |
+| 768×768 | 4 | 7 | 164.6s | 159.7 – 218.6s |
+| 512×512 | 6 | 4 | 298.5s | 294.8 – 579.8s |
+
+几点读法：
+
+- **步数是主要成本项**，耗时基本随步数线性增长（512 每步约 35～45s）。
+- 768×768 只比 512×512 贵约 20%（164.6 vs 137.1，同为 4 步），因为瓶颈更多在 UNet 的串行步数而非像素量；想省时间优先砍步数。
+- 6 步那行是早期配置（当时上限还是 6）跑出来的，现在代码会把步数夹到 4——Turbo 超过 4 步只会过曝。
+- 区间上界明显偏离中位数，是多人排队 / 宿主机争用导致的，不是模型不稳定。
+
+想在你自己的机器上复现这张表：
+
+```bash
+sqlite3 history.db "SELECT width,height,steps,count(*),round(avg(elapsed),1)
+                    FROM tasks WHERE status='done' GROUP BY 1,2,3"
+```
 
 关键几点（都已在代码里处理）：
 

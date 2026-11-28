@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    name: 语法 + 接口冒烟
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # 只装 Flask：app.py 里 torch/diffusers 是懒加载的，
+      # 跑接口契约不需要 2GB 的推理栈和 13GB 权重
+      - name: 安装最小依赖
+        run: pip install Flask==3.1.3
+
+      - name: 语法检查
+        run: python -m py_compile app.py
+
+      - name: 接口冒烟
+        run: bash tests/smoke.sh
+
+  shell:
+    name: Shell 脚本检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: |
+          sudo apt-get install -y shellcheck
+          shellcheck -S warning serve.sh scripts/download_model.sh examples/curl.sh tests/smoke.sh
